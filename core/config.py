@@ -59,6 +59,10 @@ DEFAULT_CFG = 1.0
 # 低显存模式：文本编码器约 9GB 走 CPU/RAM，仅扩散模型上 GPU（6GB 卡可用）
 LOWVRAM_DEFAULT = True
 
+# 纯 CPU 模式：无 NVIDIA 显卡时强制所有计算走 CPU（慢，但能出图）。
+# 由环境变量 SWIFTCANVAS_CPU=1 或 --cpu 开启；与低显存模式互斥（CPU 模式不需要显存优化）。
+CPU_ONLY = os.environ.get("SWIFTCANVAS_CPU", "").strip().lower() in ("1", "true", "yes", "on")
+
 
 def model_paths():
     """返回三个模型的完整路径。"""
@@ -86,7 +90,8 @@ class Config:
         self.comfy_port = COMFY_PORT
         self.gradio_port = GRADIO_PORT
         self.comfy_url = COMFY_URL
-        self.lowvram = LOWVRAM_DEFAULT
+        self.cpu_only = CPU_ONLY
+        self.lowvram = LOWVRAM_DEFAULT and not CPU_ONLY
 
     def __repr__(self):
         return (f"Config(comfy_dir={self.comfy_dir}, output_dir={self.output_dir}, "

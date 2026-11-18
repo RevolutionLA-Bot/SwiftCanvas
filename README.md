@@ -40,32 +40,37 @@ SwiftCanvas 把这些封装成一个**专注出图的小工具**：打开网页�
 ### 1. 环境要求
 
 - Python **3.10+**（推荐 3.12）
-- 显卡：NVIDIA，显存 **≥ 6GB**（低显存模式）；显存越大越快
-- 磁盘：**≥ 15GB** 可用空间（三个模型合计约 12.5GB）
+- **内存 ≥ 16GB**（文本编码器约 9GB 会加载到内存；低于此值可能无法运行）
+- 磁盘：**≥ 20GB** 可用空间（三个模型约 12.5GB + 依赖）
 - 系统：Windows / Linux / macOS
+- 显卡：**二选一**
+  - ✅ **有 NVIDIA 显卡**：显存 ≥ 6GB，出图快（每张约几十秒）。默认低显存模式。
+  - ✅ **没有显卡（仅 CPU）**：完全可以用！出图慢（512×512 每张约数分钟），按下方「纯 CPU 用户」步骤安装即可。
 
 ### 2. 安装
 
 ```bash
 # 克隆本项目
-git clone https://gitcode.com/<你的用户名>/SwiftCanvas.git
+git clone https://gitcode.com/LLLAAAAA/SwiftCanvas.git
 cd SwiftCanvas
 
-# （推荐）创建虚拟环境
+# （强烈推荐）创建虚拟环境
 python -m venv .venv
 # Windows:
 .venv\Scripts\activate
 # Linux/macOS:
-# source .venv/bin/activate
+source .venv/bin/activate
 
-# 安装 Python 依赖
-pip install -r requirements.txt
-
-# 一键准备 ComfyUI + GGUF 插件（需已安装 Git）
+# 一键安装：自动克隆 ComfyUI + GGUF 节点，并装好全部 Python 依赖
 python scripts/install.py
+
+# 没有 NVIDIA 显卡（仅 CPU）的用户，改成这一条：
+# python scripts/install.py --cpu
 ```
 
-> **NVIDIA 显卡用户**：ComfyUI 需要 PyTorch。若 `pip install -r ComfyUI/requirements.txt` 未自动装好 CUDA 版本，请到 [PyTorch 官网](https://pytorch.org/get-started/locally/) 选择匹配你驱动的 CUDA 版本安装。
+`install.py` 会自动完成：克隆 ComfyUI（v0.40.0）+ GGUF 节点、安装 gradio/requests、安装 ComfyUI 依赖与 PyTorch、`gguf` 节点依赖。加 `--cpu` 时会改装体积更小的 CPU 版 PyTorch，无需显卡驱动。全程无需手动敲 pip 命令。
+
+> **NVIDIA 显卡用户**：默认安装 CUDA 版 PyTorch（约 2GB+）。若网络慢或版本不匹配，可自行到 [PyTorch 官网](https://pytorch.org/get-started/locally/) 选匹配驱动的 CUDA 版本预装，再运行 `install.py` 会跳过已装依赖。
 
 ### 3. 下载模型（约 12.5GB）
 
@@ -76,21 +81,31 @@ python scripts/download_models.py
 # 海外 / 可直连 Hugging Face
 python scripts/download_models.py --source official
 
-# 镜像单连接限速时，用 8 路分片并发提速
-python scripts/download_models.py --concurrency 8
+# 下载慢时可尝试分片并发（注意：Hugging Face 的 Xet CDN 常做总带宽限速，
+# 并发未必更快，甚至更慢；默认单流最稳。仅在确认有效时才加这一项）
+python scripts/download_models.py --concurrency 4
 ```
+
+> 三个模型约 12.5GB，下载时间取决于网络。**支持断点续传**：中断后重新运行同一条命令即可接着下，已完整的文件会自动跳过。请耐心等待，不要反复重启。
 
 脚本支持**断点续传**和下载后**大小校验**；已存在且完整的模型会自动跳过。三个文件说明见 [模型清单](#模型清单)。
 
 ### 4. 启动
 
 ```bash
+# 有 NVIDIA 显卡：
 python app.py
+
+# 没有显卡（仅 CPU）：加 --cpu
+python app.py --cpu
 ```
 
-浏览器打开 **<http://127.0.0.1:7871>** 即可。首次生成会加载约 9GB 文本编码器到内存，需要 1–3 分钟，之后每张图约几十秒到两分钟（取决于显存与尺寸）。
+浏览器打开 **<http://127.0.0.1:7871>** 即可。首次生成会加载约 9GB 文本编码器到内存，需要 1–3 分钟。
 
-Windows 用户也可直接双击 `启动.bat`（会自动探测 Python 并释放被占用端口）；停止用 `停止.bat`。
+- 有显卡：之后每张图约几十秒到两分钟（取决于显存与尺寸）。
+- 仅 CPU：单张 512×512 约需数分钟，属正常现象；建议先用 512×512 试跑。
+
+Windows 用户可直接双击 `启动.bat`（有显卡）或 `启动_CPU.bat`（无显卡），会自动探测 Python 并释放占用端口；停止用 `停止.bat`。
 
 ## 使用说明
 
@@ -115,6 +130,9 @@ python scripts/generate_cli.py "a snowy mountain at dawn" --size 768x768 --seed 
 
 # 显存充足时关闭低显存模式以加速
 python scripts/generate_cli.py "现代极简客厅" --no-lowvram
+
+# 没有显卡（仅 CPU）：
+python scripts/generate_cli.py "一只橘猫" --cpu --size 512x512
 ```
 
 图片默认保存到 `outputs/`，文件名取自提示词并附时间戳，不会互相覆盖。
@@ -156,8 +174,9 @@ SwiftCanvas/
 ├── docs/
 │   ├── PROMPTING.md            # 提示词写作指南
 │   └── TROUBLESHOOTING.md      # 常见问题
-├── 启动.bat / 停止.bat          # Windows 一键脚本（纯 ASCII）
-├── start.sh                    # Linux / macOS 启动脚本
+├── 启动.bat / 启动_CPU.bat      # Windows 一键脚本（有显卡 / 仅 CPU）
+├── 停止.bat                    # Windows 停止脚本
+├── start.sh                    # Linux / macOS 启动脚本（加 --cpu 走 CPU 模式）
 ├── requirements.txt
 └── LICENSE
 ```
@@ -175,8 +194,9 @@ SwiftCanvas/
 | `SWIFTCANVAS_DIFFUSION` | 扩散模型文件名 | `qwen_image_2.1_turbo_Q3_K_M.gguf` |
 | `SWIFTCANVAS_TEXTENC` | 文本编码器文件名 | `qwen3vl_8b_int8_convrot.safetensors` |
 | `SWIFTCANVAS_VAE` | VAE 文件名 | `qwen_image_2.1_vae_bf16.safetensors` |
+| `SWIFTCANVAS_CPU` | 设为 `1` 启用纯 CPU 模式 | 空（GPU 模式） |
 
-也可通过命令行参数调整端口与显存模式：`python app.py --port 7871 --comfy-port 8191 --no-lowvram`。
+命令行参数同样可用：`python app.py --port 7871 --comfy-port 8191 --no-lowvram`；无显卡时加 `--cpu`。三者等价：环境变量 `SWIFTCANVAS_CPU=1`、`app.py --cpu`、双击 `启动_CPU.bat`。
 
 ## 常见问题
 
@@ -186,7 +206,7 @@ SwiftCanvas/
 
 - [Qwen-Image](https://github.com/QwenLM/Qwen-Image) —— 通义千问图像生成模型
 - [ComfyUI](https://github.com/comfyanonymous/ComfyUI) —— 强大的模块化生成后端
-- [ComfyUI-GGUF](https://github.com/calcitis/ComfyUI-GGUF) —— GGUF 量化加载节点
+- [ComfyUI-GGUF](https://github.com/leejet/ComfyUI-GGUF) —— GGUF 量化加载节点
 - 4 步蒸馏 Turbo 权重作者 Abiray 及 Comfy-Org 提供的模型文件
 
 ## 许可证

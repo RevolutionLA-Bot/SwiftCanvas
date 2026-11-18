@@ -78,7 +78,10 @@ class ComfyUIManager:
             logf = open(self._log_path, "w", encoding="utf-8")
             cmd = [py, "-s", str(main_py), "--disable-auto-launch",
                    "--listen", "127.0.0.1", "--port", str(self.cfg.comfy_port)]
-            if self.cfg.lowvram:
+            if getattr(self.cfg, "cpu_only", False):
+                # 纯 CPU 模式：无 NVIDIA 显卡时强制全部计算走 CPU（ComfyUI 官方 --cpu）。
+                cmd.append("--cpu")
+            elif self.cfg.lowvram:
                 cmd.append("--lowvram")
             creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
             self._proc = subprocess.Popen(

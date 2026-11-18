@@ -67,7 +67,7 @@ def main():
     ap.add_argument("--source", choices=["mirror", "official"], default="mirror",
                     help="下载源：mirror=国内镜像（默认），official=Hugging Face 官方")
     ap.add_argument("--concurrency", type=int, default=1,
-                    help="分片并发数；镜像单连接限速时设 8 可提速（默认 1）")
+                    help="分片并发数（默认 1，最稳）；Xet CDN 常做总带宽限速，并发未必更快")
     args = ap.parse_args()
 
     host = host_of(args.source)

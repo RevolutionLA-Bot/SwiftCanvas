@@ -18,7 +18,7 @@ from core.config import COMFY_DIR, ROOT  # noqa: E402
 # 与本项目工作流兼容的版本（TextEncodeQwenImage21 等节点需要较新的 ComfyUI）
 COMFY_REPO = "https://github.com/comfyanonymous/ComfyUI.git"
 COMFY_REF = "v0.40.0"
-GGUF_REPO = "https://github.com/calcitis/ComfyUI-GGUF.git"
+GGUF_REPO = "https://github.com/leejet/ComfyUI-GGUF.git"
 
 
 def run(cmd, cwd=None):
@@ -53,10 +53,21 @@ def clone_or_update(repo, dest, ref=None):
             run(["git", "clone", "--depth", "1", repo, str(dest)])
 
 
+def pip_install(args_list, desc):
+    """真正执行 pip 安装，失败给出清晰提示。"""
+    print(f"\n[pip] {desc}", flush=True)
+    try:
+        run([sys.executable, "-m", "pip", "install", *args_list])
+    except subprocess.CalledProcessError:
+        raise SystemExit(f"[错误] 安装失败：{desc}。请检查网络后重试，或手动执行上方 pip 命令。")
+
+
 def main():
     ap = argparse.ArgumentParser(description="安装 SwiftCanvas 运行所需的 ComfyUI 环境")
     ap.add_argument("--models", action="store_true", help="同时下载模型文件")
     ap.add_argument("--skip-comfy", action="store_true", help="跳过 ComfyUI 克隆（已有外部 ComfyUI 时）")
+    ap.add_argument("--cpu", action="store_true",
+                    help="纯 CPU 环境：安装 CPU 版 torch（无 NVIDIA 显卡时必加，可省约 2GB 下载）")
     args = ap.parse_args()
 
     if sys.version_info < (3, 10):
@@ -64,26 +75,61 @@ def main():
     if not args.skip_comfy:
         if not git_available():
             raise SystemExit("[错误] 未找到 git，请先安装 Git：https://git-scm.com/")
-        print(f"[1/3] 克隆 ComfyUI {COMFY_REF} → {COMFY_DIR}")
+        print(f"[1/4] 克隆 ComfyUI {COMFY_REF} → {COMFY_DIR}", flush=True)
         clone_or_update(COMFY_REPO, COMFY_DIR, COMFY_REF)
         node_dir = COMFY_DIR / "custom_nodes" / "ComfyUI-GGUF"
-        print(f"[2/3] 克隆 ComfyUI-GGUF 节点 → {node_dir}")
+        print(f"[2/4] 克隆 ComfyUI-GGUF 节点 → {node_dir}", flush=True)
         clone_or_update(GGUF_REPO, node_dir)
     else:
-        print("[1-2/3] 跳过 ComfyUI 克隆（使用现有目录）")
+        print("[1-2/4] 跳过 ComfyUI 克隆（使用现有目录）", flush=True)
 
-    print("\n[3/3] Python 依赖：请在虚拟环境中执行")
-    print(f'    "{sys.executable}" -m pip install -r "{ROOT / "requirements.txt"}"')
-    print(f'    "{sys.executable}" -m pip install -r "{COMFY_DIR / "requirements.txt"}"')
+    # [3/4] 安装依赖——真正执行，不再只打印让新手自己敲。
+    # torch 单独处理：CPU 用户装 CPU 版（体积小、无需 CUDA），GPU 用户走 ComfyUI requirements。
+    print("\n[3/4] 安装 Python 依赖…", flush=True)
+    pip_install(["-r", str(ROOT / "requirements.txt")], "SwiftCanvas 依赖（gradio/requests）")
 
+    if args.cpu:
+        # 无显卡：官方 CPU wheel 源，避免默认拉 CUDA 版（2GB+）且无需驱动。
+        pip_install(["torch", "torchvision", "--index-url",
+                     "https://download.pytorch.org/whl/cpu"], "CPU 版 torch/torchvision")
+        # ComfyUI 的 requirements 里 torch 已是 CPU 版，逐个装其余依赖（跳过 torch*）。
+        _install_comfy_reqs_skip_torch()
+    else:
+        pip_install(["-r", str(COMFY_DIR / "requirements.txt")], "ComfyUI 依赖（含 torch）")
+
+    # GGUF 节点自身的运行依赖（本机共享环境早装过，纯净环境必须装，否则节点加载失败）。
+    gguf_req = COMFY_DIR / "custom_nodes" / "ComfyUI-GGUF" / "requirements.txt"
+    if gguf_req.is_file():
+        pip_install(["-r", str(gguf_req)], "ComfyUI-GGUF 节点依赖（gguf 等）")
+
+    # [4/4] 模型。
     if args.models:
-        print("\n开始下载模型…")
+        print("\n[4/4] 开始下载模型…", flush=True)
         run([sys.executable, str(ROOT / "scripts" / "download_models.py")])
+    else:
+        print("\n[4/4] 跳过模型下载。", flush=True)
 
-    print("\n[完成] 安装脚本执行完毕。下一步：")
-    print("  1. 安装 Python 依赖（见上方两条 pip 命令）")
-    print("  2. python scripts/download_models.py   # 若上面未下载")
-    print("  3. python app.py                       # 打开 http://127.0.0.1:7871")
+    print("\n[完成] 安装完毕。下一步：")
+    if not args.models:
+        print("  1. python scripts/download_models.py   # 下载模型（约 12.5GB）")
+    print(f"  2. python app.py{' --cpu' if args.cpu else ''}   # 打开 http://127.0.0.1:7871")
+
+
+def _install_comfy_reqs_skip_torch():
+    """CPU 模式下安装 ComfyUI 依赖，但跳过 torch（已装 CPU 版）。"""
+    req = COMFY_DIR / "requirements.txt"
+    lines = []
+    for line in req.read_text(encoding="utf-8").splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        name = s.split("==")[0].split(">=")[0].split("<=")[0].split("~=")[0].lower()
+        if name in ("torch", "torchvision", "torchsde"):
+            continue
+        lines.append(s)
+    # 分批安装，避免命令行过长。
+    for i in range(0, len(lines), 12):
+        pip_install(lines[i:i + 12], f"ComfyUI 依赖（第 {i // 12 + 1} 批）")
 
 
 if __name__ == "__main__":

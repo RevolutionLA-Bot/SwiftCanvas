@@ -23,14 +23,19 @@ def main():
     ap.add_argument("--cfg", type=float, default=DEFAULT_CFG, help="CFG（Turbo 固定 1.0）")
     ap.add_argument("--seed", type=int, default=0, help="固定种子（0 表示随机）")
     ap.add_argument("--no-lowvram", action="store_true", help="关闭低显存模式")
+    ap.add_argument("--cpu", action="store_true", help="纯 CPU 模式：无 NVIDIA 显卡时使用（出图较慢）")
     ap.add_argument("--output-dir", default=str(OUTPUT_DIR), help="输出目录")
     args = ap.parse_args()
 
     cfg = None
-    if args.no_lowvram:
+    if args.cpu or args.no_lowvram:
         from core.config import Config
         cfg = Config()
-        cfg.lowvram = False
+        if args.cpu:
+            cfg.cpu_only = True
+            cfg.lowvram = False
+        else:
+            cfg.lowvram = False
     get_manager(cfg)
 
     def status(msg):

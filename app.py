@@ -94,6 +94,7 @@ def main():
     ap.add_argument("--port", type=int, default=None, help="Web 界面端口（默认 7871）")
     ap.add_argument("--comfy-port", type=int, default=None, help="ComfyUI 后端端口（默认 8191）")
     ap.add_argument("--no-lowvram", action="store_true", help="关闭低显存模式（显存充足时可加速）")
+    ap.add_argument("--cpu", action="store_true", help="纯 CPU 模式：无 NVIDIA 显卡时使用（出图较慢）")
     ap.add_argument("--share", action="store_true", help="生成 Gradio 公网临时链接（注意隐私）")
     ap.add_argument("--host", default="127.0.0.1", help="监听地址，默认仅本机")
     args = ap.parse_args()
@@ -103,7 +104,10 @@ def main():
         cfg.gradio_port = args.port
     if args.comfy_port:
         cfg.comfy_port = args.comfy_port
-    if args.no_lowvram:
+    if args.cpu:
+        cfg.cpu_only = True
+        cfg.lowvram = False
+    if args.no_lowvram and not args.cpu:
         cfg.lowvram = False
     get_manager(cfg)
 
@@ -113,7 +117,11 @@ def main():
         print("[提示] 检测到缺少模型文件，生成前请先运行下载脚本：")
         for m in miss:
             print("   -", m)
-    print(f"SwiftCanvas 启动中：Web http://127.0.0.1:{cfg.gradio_port}  后端端口 {cfg.comfy_port}")
+    mode = "纯CPU" if cfg.cpu_only else ("低显存" if cfg.lowvram else "全GPU")
+    print(f"SwiftCanvas 启动中：Web http://127.0.0.1:{cfg.gradio_port}  后端端口 {cfg.comfy_port}  模式={mode}")
+    if cfg.cpu_only:
+        print("[提示] 纯 CPU 模式已启用。首次生成需加载约 9GB 文本编码器到内存，"
+              "单张 512x512 约需数分钟，请确保内存 ≥16GB。")
     demo.launch(server_name=args.host, server_port=cfg.gradio_port,
                 share=args.share, prevent_thread_lock=False)
 

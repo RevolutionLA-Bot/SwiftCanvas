@@ -15,6 +15,21 @@
   ```
 - 也可换端口：`python app.py --port 7872 --comfy-port 8192`
 
+## 没有 NVIDIA 显卡 / 只有 CPU，能用吗？
+
+**能。** 纯 CPU 出图已实测可行，只是慢（512×512 四步约数分钟）。
+
+1. 安装时加 `--cpu`：`python scripts/install.py --cpu`（装 CPU 版 PyTorch，不用显卡驱动）。
+2. 启动用 `python app.py --cpu`，或 Windows 双击 `启动_CPU.bat`。
+3. 先用 **512×512** 试跑，别一上来就 1024×1024（CPU 会更慢、更吃内存）。
+4. 内存建议 ≥16GB：文本编码器约 9GB + 扩散模型约 3GB 常驻内存。内存不足会被系统换页，极慢甚至失败。
+
+如果用 `install.py` 时没加 `--cpu`，也别急：CPU 版和 CUDA 版 PyTorch 可共存于不同环境，最省事是删掉 `.venv` 重建后加 `--cpu` 重装。手动改的话，卸载现有 torch 后执行：
+```bash
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+```
+启动务必带 `--cpu`，否则 ComfyUI 可能仍尝试找 CUDA。
+
 ## 显存不足 / CUDA out of memory
 
 - 保持**低显存模式**（默认开启）：文本编码器走 CPU/内存，只有扩散模型上 GPU。
@@ -55,7 +70,7 @@ ComfyUI/custom_nodes/ComfyUI-GGUF/
 若缺失，重新运行 `python scripts/install.py`；或手动克隆：
 
 ```bash
-git clone https://github.com/calcitis/ComfyUI-GGUF.git ComfyUI/custom_nodes/ComfyUI-GGUF
+git clone https://github.com/leejet/ComfyUI-GGUF.git ComfyUI/custom_nodes/ComfyUI-GGUF
 ```
 
 ## 生成报错找不到模型
