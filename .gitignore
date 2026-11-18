@@ -1,0 +1,42 @@
+# ===== 大文件：模型权重（单个数 GB，绝不入仓） =====
+*.safetensors
+*.gguf
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.bin
+models/
+
+# ===== 生成结果与图片（含用户隐私，绝不入仓） =====
+outputs/
+生成结果/
+*.png
+*.jpg
+*.jpeg
+*.webp
+!assets/*.png
+
+# ===== ComfyUI 本体（第三方，安装脚本克隆，不入仓） =====
+ComfyUI/
+hf_download/
+cache/
+
+# ===== 日志与临时文件 =====
+*.log
+*.tmp
+*.part*
+.DS_Store
+Thumbs.db
+
+# ===== Python 缓存 / 虚拟环境 =====
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+
+# ===== 编辑器 =====
+.vscode/
+.idea/
