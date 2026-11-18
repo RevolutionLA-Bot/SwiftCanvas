@@ -11,8 +11,8 @@ from pathlib import Path
 
 import requests
 
-from .config import (Config, COMFY_URL, COMFY_PORT, OUTPUT_DIR,
-                     LOWVRAM_DEFAULT, missing_models)
+from .config import (Config, OUTPUT_DIR, available_memory_gb,
+                     missing_models)
 from .workflow import build_workflow
 
 
@@ -41,6 +41,14 @@ class ComfyUIManager:
         self._proc = None
         self._lock = threading.Lock()
         self._log_path = self.cfg.root / "comfyui.log"
+        self._log_file = None
+
+    def log_tail(self, limit=1500):
+        """读取后端日志末尾，用于把启动失败原因直接显示给用户。"""
+        try:
+            return self._log_path.read_text(encoding="utf-8", errors="replace")[-limit:]
+        except Exception:
+            return ""
 
     @property
     def url(self):
@@ -75,7 +83,18 @@ class ComfyUIManager:
             env["no_proxy"] = no_proxy.lower()
             env.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
 
+            avail = available_memory_gb()
+            if avail and avail < 16:
+                print(f"[警告] 当前可用内存约 {avail:.1f}GB，低于建议的 16GB。"
+                      "文本编码器约 9GB 会常驻内存，内存不足会严重换页。", flush=True)
+
+            if self._log_file is not None:
+                try:
+                    self._log_file.close()
+                except Exception:
+                    pass
             logf = open(self._log_path, "w", encoding="utf-8")
+            self._log_file = logf
             cmd = [py, "-s", str(main_py), "--disable-auto-launch",
                    "--listen", "127.0.0.1", "--port", str(self.cfg.comfy_port)]
             if getattr(self.cfg, "cpu_only", False):
@@ -95,25 +114,31 @@ class ComfyUIManager:
         while time.time() - t0 < timeout:
             if self.is_running():
                 return True
+            # 进程提前退出（缺依赖、端口冲突等）时立刻报错，不再空等 7 分钟。
+            if self._proc is not None and self._proc.poll() is not None:
+                raise ComfyUIError(
+                    f"ComfyUI 启动失败（进程已退出，代码 {self._proc.returncode}）。"
+                    f"请查看日志：{self._log_path}\n{self.log_tail()}")
             if on_tick:
                 on_tick(int(time.time() - t0))
-            time.sleep(3)
+            time.sleep(1)
         return False
 
     def ensure_ready(self, timeout=420, on_tick=None):
         """确保后端可用：需要时启动并等待。"""
         self.start()
         if not self.wait_ready(timeout, on_tick):
-            tail = ""
-            try:
-                tail = self._log_path.read_text(encoding="utf-8", errors="replace")[-1200:]
-            except Exception:
-                pass
             raise ComfyUIError(
-                f"ComfyUI 在 {timeout}s 内未就绪。请查看日志：{self._log_path}\n{tail}")
+                f"ComfyUI 在 {timeout}s 内未就绪。请查看日志：{self._log_path}\n{self.log_tail()}")
 
     def stop(self):
         with self._lock:
+            if self._log_file is not None:
+                try:
+                    self._log_file.close()
+                except Exception:
+                    pass
+                self._log_file = None
             if self._proc is not None:
                 try:
                     self._proc.terminate()
@@ -207,7 +232,7 @@ def _fetch_images(url, result, out_dir, base_name):
 
 def generate(prompt, negative="", size="1024x1024", steps=4, cfg=1.0,
              seed_rand=True, seed_value=0, manager=None, on_status=None,
-             output_dir=None, timeout=1800):
+             output_dir=None, timeout=None):
     """端到端生成：确保后端就绪 → 提交 → 等待 → 取图保存。
 
     Returns:
@@ -217,6 +242,10 @@ def generate(prompt, negative="", size="1024x1024", steps=4, cfg=1.0,
         return [], "请先输入正向提示词。"
 
     mgr = manager or get_manager()
+    cpu_only = bool(getattr(mgr.cfg, "cpu_only", False))
+    if timeout is None:
+        # 纯 CPU 单张 512x512 实测约 10-17 分钟，慢机器可能更久，给足 60 分钟。
+        timeout = 3600 if cpu_only else 1800
     try:
         if not mgr.is_running():
             if on_status:
@@ -240,7 +269,7 @@ def generate(prompt, negative="", size="1024x1024", steps=4, cfg=1.0,
                                               width, height, seed))
         result = _wait_result(mgr.url, pid, timeout=timeout,
                               on_tick=lambda s: on_status and on_status(
-                                  f"生成中… {s}s（低显存模式偏慢属正常）"))
+                                  f"生成中… {s}s（{'纯 CPU 模式偏慢属正常' if cpu_only else '低显存模式偏慢属正常'}）"))
         if on_status:
             on_status("解码图像…")
         dest = output_dir or OUTPUT_DIR

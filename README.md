@@ -39,13 +39,13 @@ SwiftCanvas 把这些封装成一个**专注出图的小工具**：打开网页�
 
 ### 1. 环境要求
 
-- Python **3.10+**（推荐 3.12）
-- **内存 ≥ 16GB**（文本编码器约 9GB 会加载到内存；低于此值可能无法运行）
-- 磁盘：**≥ 20GB** 可用空间（三个模型约 12.5GB + 依赖）
+- Python **3.10+**（推荐 3.12；3.13 也可运行）
+- **内存 ≥ 16GB，推荐 20GB+**（文本编码器约 9GB + 扩散模型约 3GB 常驻；内存不足会严重换页，极慢甚至失败）
+- 磁盘：**≥ 20GB** 可用空间（三个模型约 12.5GB + 依赖；精简安装可省约 500MB）
 - 系统：Windows / Linux / macOS
 - 显卡：**二选一**
   - ✅ **有 NVIDIA 显卡**：显存 ≥ 6GB，出图快（每张约几十秒）。默认低显存模式。
-  - ✅ **没有显卡（仅 CPU）**：完全可以用！出图慢（512×512 每张约数分钟），按下方「纯 CPU 用户」步骤安装即可。
+  - ✅ **没有显卡（仅 CPU）**：完全可以用！出图慢（512×512 每张约 **10–30 分钟**，实测 8 核约 17 分钟），安装和启动都**会自动识别为 CPU 模式**，无需记参数。
 
 ### 2. 安装
 
@@ -64,11 +64,14 @@ source .venv/bin/activate
 # 一键安装：自动克隆 ComfyUI + GGUF 节点，并装好全部 Python 依赖
 python scripts/install.py
 
-# 没有 NVIDIA 显卡（仅 CPU）的用户，改成这一条：
+# 没有 NVIDIA 显卡也不用改命令：脚本会自动识别并装 CPU 版 PyTorch。
+# 想显式指定时可以加：--cpu（强制 CPU） / --gpu（强制 CUDA）
 # python scripts/install.py --cpu
 ```
 
-`install.py` 会自动完成：克隆 ComfyUI（v0.40.0）+ GGUF 节点、安装 gradio/requests、安装 ComfyUI 依赖与 PyTorch、`gguf` 节点依赖。加 `--cpu` 时会改装体积更小的 CPU 版 PyTorch，无需显卡驱动。全程无需手动敲 pip 命令。
+`install.py` 会自动完成：探测显卡 → 克隆 ComfyUI（v0.40.0）+ GGUF 节点 → 安装 gradio/requests → 安装 PyTorch → 安装 ComfyUI 依赖与 `gguf` 节点依赖 → **导入自检**。全新虚拟环境直接运行即可，不需要先手动 `pip install`。
+
+> 纯出图用途可加 `--minimal` 跳过 ComfyUI 的工作流模板/内置文档包（省约 500MB，不影响生成），CPU / GPU 模式均可用。
 
 > **NVIDIA 显卡用户**：默认安装 CUDA 版 PyTorch（约 2GB+）。若网络慢或版本不匹配，可自行到 [PyTorch 官网](https://pytorch.org/get-started/locally/) 选匹配驱动的 CUDA 版本预装，再运行 `install.py` 会跳过已装依赖。
 
@@ -81,31 +84,30 @@ python scripts/download_models.py
 # 海外 / 可直连 Hugging Face
 python scripts/download_models.py --source official
 
-# 下载慢时可尝试分片并发（注意：Hugging Face 的 Xet CDN 常做总带宽限速，
-# 并发未必更快，甚至更慢；默认单流最稳。仅在确认有效时才加这一项）
-python scripts/download_models.py --concurrency 4
+# 下载慢时可尝试分片并发（是否有效取决于 CDN 的总带宽策略，默认单流最稳）
+python scripts/download_models.py --concurrency 8
 ```
 
-> 三个模型约 12.5GB，下载时间取决于网络。**支持断点续传**：中断后重新运行同一条命令即可接着下，已完整的文件会自动跳过。请耐心等待，不要反复重启。
+> 三个模型约 12.5GB，下载时间取决于网络。**支持断点续传和大小校验**：中断后重新运行同一条命令即可接着下；若上次留下的是残缺文件，脚本会识别并续传或从零重下，不会把半截文件当成"已完成"。请耐心等待，不要反复重启。
 
-脚本支持**断点续传**和下载后**大小校验**；已存在且完整的模型会自动跳过。三个文件说明见 [模型清单](#模型清单)。
+国内用户默认走 `hf-mirror`（官方 `huggingface.co` 在国内常不可达）。镜像单连接可能只有 ~1MB/s，可尝试 `python scripts/download_models.py --concurrency 8`；部分网络能明显提速，另一些 CDN 会做总带宽限速，效果因网络而异。三个文件说明见 [模型清单](#模型清单)。
 
 ### 4. 启动
 
 ```bash
-# 有 NVIDIA 显卡：
+# 有 NVIDIA 显卡（或让脚本自动检测）：
 python app.py
 
-# 没有显卡（仅 CPU）：加 --cpu
+# 没有显卡（仅 CPU）——会自动检测，显式写也行：
 python app.py --cpu
 ```
 
-浏览器打开 **<http://127.0.0.1:7871>** 即可。首次生成会加载约 9GB 文本编码器到内存，需要 1–3 分钟。
+浏览器打开 **<http://127.0.0.1:7871>** 即可。首次生成会加载约 9GB 文本编码器到内存，需要 1–3 分钟（CPU 机器加载时间可能更久）。
 
 - 有显卡：之后每张图约几十秒到两分钟（取决于显存与尺寸）。
-- 仅 CPU：单张 512×512 约需数分钟，属正常现象；建议先用 512×512 试跑。
+- 仅 CPU：单张 512×512 通常 **10–30 分钟**（8 核实测约 17 分钟），1024×1024 更慢；建议先用 512×512 试跑，属正常现象。
 
-Windows 用户可直接双击 `启动.bat`（有显卡）或 `启动_CPU.bat`（无显卡），会自动探测 Python 并释放占用端口；停止用 `停止.bat`。
+Windows 用户可直接双击 `启动.bat`（自动检测显卡）或 `启动_CPU.bat`（强制 CPU），会自动释放占用端口；停止用 `停止.bat`。
 
 ## 使用说明
 
@@ -140,10 +142,15 @@ python scripts/generate_cli.py "一只橘猫" --cpu --size 512x512
 ### 自检
 
 ```bash
+# 自动检测显卡：有 NVIDIA 走 GPU，没有则走 CPU
 python scripts/smoke_test.py
+
+# 强制纯 CPU / 强制 GPU：
+python scripts/smoke_test.py --cpu
+python scripts/smoke_test.py --gpu
 ```
 
-生成一张 512×512 测试图验证整条链路是否通畅。
+生成一张 512×512 测试图验证整条链路是否通畅。CPU 模式下请预留 **10–30 分钟**；脚本会实时打印状态，不会看起来像卡死。
 
 ## 模型清单
 
@@ -176,7 +183,8 @@ SwiftCanvas/
 │   └── TROUBLESHOOTING.md      # 常见问题
 ├── 启动.bat / 启动_CPU.bat      # Windows 一键脚本（有显卡 / 仅 CPU）
 ├── 停止.bat                    # Windows 停止脚本
-├── start.sh                    # Linux / macOS 启动脚本（加 --cpu 走 CPU 模式）
+├── start.sh                    # Linux / macOS 启动脚本（自动检测显卡）
+├── start_cpu.sh                # Linux / macOS 纯 CPU 启动脚本
 ├── requirements.txt
 └── LICENSE
 ```
@@ -196,7 +204,7 @@ SwiftCanvas/
 | `SWIFTCANVAS_VAE` | VAE 文件名 | `qwen_image_2.1_vae_bf16.safetensors` |
 | `SWIFTCANVAS_CPU` | 设为 `1` 启用纯 CPU 模式 | 空（GPU 模式） |
 
-命令行参数同样可用：`python app.py --port 7871 --comfy-port 8191 --no-lowvram`；无显卡时加 `--cpu`。三者等价：环境变量 `SWIFTCANVAS_CPU=1`、`app.py --cpu`、双击 `启动_CPU.bat`。
+命令行参数同样可用：`python app.py --port 7871 --comfy-port 8191 --no-lowvram`。三种方式等价：环境变量 `SWIFTCANVAS_CPU=1`、`app.py --cpu`、双击 `启动_CPU.bat`；不指定时会自动检测，无 NVIDIA 显卡默认 CPU 模式。
 
 ## 常见问题
 

@@ -120,8 +120,10 @@ def main():
     mode = "纯CPU" if cfg.cpu_only else ("低显存" if cfg.lowvram else "全GPU")
     print(f"SwiftCanvas 启动中：Web http://127.0.0.1:{cfg.gradio_port}  后端端口 {cfg.comfy_port}  模式={mode}")
     if cfg.cpu_only:
-        print("[提示] 纯 CPU 模式已启用。首次生成需加载约 9GB 文本编码器到内存，"
-              "单张 512x512 约需数分钟，请确保内存 ≥16GB。")
+        print("[提示] " + ("未检测到 NVIDIA 显卡，已自动启用 CPU 模式。" if cfg.auto_cpu
+                           else "纯 CPU 模式已启用。") +
+              "首次生成需加载约 9GB 文本编码器到内存，"
+              "单张 512x512 约需 10-30 分钟，请确保内存 ≥16GB（推荐 20GB+）。")
     demo.launch(server_name=args.host, server_port=cfg.gradio_port,
                 share=args.share, prevent_thread_lock=False)
 

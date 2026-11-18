@@ -27,15 +27,10 @@ def main():
     ap.add_argument("--output-dir", default=str(OUTPUT_DIR), help="输出目录")
     args = ap.parse_args()
 
-    cfg = None
-    if args.cpu or args.no_lowvram:
-        from core.config import Config
-        cfg = Config()
-        if args.cpu:
-            cfg.cpu_only = True
-            cfg.lowvram = False
-        else:
-            cfg.lowvram = False
+    # Config() 会自动探测显卡；无显卡时默认 CPU，不必手动加 --cpu。
+    from core.config import Config
+    cfg = Config(cpu_only=True if args.cpu else None,
+                 lowvram=False if args.no_lowvram else None)
     get_manager(cfg)
 
     def status(msg):

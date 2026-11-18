@@ -21,7 +21,7 @@ if not defined PY (
 )
 
 echo Using Python: %PY%
-echo CPU-only mode - no NVIDIA GPU required. Generation is slow (minutes per image).
+echo CPU-only mode - no NVIDIA GPU required. A 512x512 image may take 10-30 minutes.
 
 echo Freeing ports 7871 / 8191 if held by a previous run...
 powershell -NoProfile -Command "$ids=@(); foreach($p in 7871,8191){$ids += (Get-NetTCPConnection -LocalPort $p -ErrorAction SilentlyContinue | Where-Object {$_.State -eq 'Listen'}).OwningProcess}; $ids=$ids|Where-Object{$_}|Sort-Object -Unique; if($ids){$ids|ForEach-Object{Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue}; Start-Sleep -Seconds 2; Write-Output 'Ports freed.'}else{Write-Output 'Ports already free.'}"

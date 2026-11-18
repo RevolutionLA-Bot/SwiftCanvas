@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # SwiftCanvas launcher for Linux / macOS.
+# 不传参数时由 app.py 自动检测显卡：无 NVIDIA 显卡自动走 CPU 模式。
+# 强制 CPU 请用 ./start_cpu.sh 或 ./start.sh --cpu
 set -e
 cd "$(dirname "$0")"
 

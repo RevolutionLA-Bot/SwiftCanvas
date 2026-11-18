@@ -27,5 +27,6 @@ powershell -NoProfile -Command "$ids=@(); foreach($p in 7871,8191){$ids += (Get-
 
 echo.
 echo Starting SwiftCanvas... Open browser: http://127.0.0.1:7871
+echo GPU will be used when an NVIDIA card is detected; otherwise CPU mode is automatic.
 %PY% app.py %*
 pause

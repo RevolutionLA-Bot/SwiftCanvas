@@ -17,14 +17,16 @@
 
 ## 没有 NVIDIA 显卡 / 只有 CPU，能用吗？
 
-**能。** 纯 CPU 出图已实测可行，只是慢（512×512 四步约数分钟）。
+**能。** 纯 CPU 出图已实测可行，只是慢：512×512 四步在 8 核机器上约 **17 分钟**，慢一些的机器 **10–30 分钟**都属正常。
 
-1. 安装时加 `--cpu`：`python scripts/install.py --cpu`（装 CPU 版 PyTorch，不用显卡驱动）。
-2. 启动用 `python app.py --cpu`，或 Windows 双击 `启动_CPU.bat`。
+1. 安装：`python scripts/install.py` 即可——脚本会检测显卡，没有 NVIDIA 显卡时自动安装 CPU 版 PyTorch（也可显式加 `--cpu`）。全新的空虚拟环境直接跑，不需要先手动 `pip install`。
+2. 启动：`python app.py` 同样会自动检测；也可显式 `python app.py --cpu`，或 Windows 双击 `启动_CPU.bat`、Linux/macOS 运行 `./start_cpu.sh`。
 3. 先用 **512×512** 试跑，别一上来就 1024×1024（CPU 会更慢、更吃内存）。
-4. 内存建议 ≥16GB：文本编码器约 9GB + 扩散模型约 3GB 常驻内存。内存不足会被系统换页，极慢甚至失败。
+4. 内存建议 ≥16GB、推荐 20GB+：文本编码器约 9GB + 扩散模型约 3GB 常驻内存。内存不足会被系统换页，极慢甚至失败。启动脚本会在可用内存偏低时给出警告。
+5. 自检：`python scripts/smoke_test.py --cpu`（不带参数也会自动检测）。CPU 自检需要 10–30 分钟，脚本会持续打印状态。
+6. 嫌装包慢：CPU 模式可加 `--minimal`，跳过 ComfyUI 的工作流模板/内置文档（约 500MB），不影响出图。
 
-如果用 `install.py` 时没加 `--cpu`，也别急：CPU 版和 CUDA 版 PyTorch 可共存于不同环境，最省事是删掉 `.venv` 重建后加 `--cpu` 重装。手动改的话，卸载现有 torch 后执行：
+如果用 `install.py` 时误装了 CUDA 版 PyTorch，最省事是删掉 `.venv` 重建后重新运行安装脚本（会自动识别 CPU）。手动改的话，卸载现有 torch 后执行：
 ```bash
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 ```
@@ -45,9 +47,10 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 ## 下载模型太慢 / 总是断
 
 - 默认走国内镜像 `hf-mirror.com`。海外网络可加 `--source official` 走官方源。
-- 镜像单连接限速时，用分片并发：`python scripts/download_models.py --concurrency 8`
-- 脚本支持断点续传，中断后重新运行会接着下载，已完整的文件自动跳过。
-- 下载完成后会校验文件大小；若提示大小不符，删除该文件重新下载。
+镜像单连接可能只有 ~1MB/s，可试分片并发：`python scripts/download_models.py --concurrency 8`（是否有效取决于 CDN 总带宽策略）。
+- 脚本支持断点续传，中断后重新运行会接着下载。
+- **每个文件在跳过前都会向源站取 Content-Length 校验**：完整文件才跳过；半截文件会续传，大小异常会从零重下，不会静默跳过。
+- 下载完成后仍会复核大小；若提示大小不符并自动重下失败，删掉该文件、换 `--source official` 再试。
 
 ## ComfyUI 日志里刷前端版本警告
 
@@ -99,6 +102,29 @@ export SWIFTCANVAS_DIFFUSION="你的文件名.gguf"
 ## 出图效果不理想
 
 先读 [PROMPTING.md](PROMPTING.md)。最常见的问题是套用了 SD 的关键词堆砌写法——请改写成自然语言句子。另外确认 **步数=4、CFG=1.0**，这两个参数对 Turbo 模型最关键。
+
+## 安装时提示 `ModuleNotFoundError: No module named 'requests'` / `'gradio'`
+
+请确保使用的是仓库最新代码（旧版本 `install.py` 会在依赖装好前导入 backend）。更新后，全新的空虚拟环境直接运行 `python scripts/install.py`（或 `--cpu`）即可，无需先手动装依赖。若仍报错，请确认虚拟环境已激活：
+
+```bash
+# Windows
+.venv\Scripts\activate
+# Linux/macOS
+source .venv/bin/activate
+```
+
+## 安装显示完成，但启动 ComfyUI 报 `No module named 'torchsde'`
+
+旧版本在 CPU 依赖过滤时误把纯 Python 包 `torchsde` 跳过了。更新到最新代码后重新运行 `python scripts/install.py --cpu`；临时应急可手动 `pip install torchsde`。为了避免再空等，新版后端在检测到 ComfyUI 进程提前退出时会立刻打印日志末尾。
+
+## 运行时提示 Gradio `css` 参数将在 6.0 移除
+
+依赖已锁定 `gradio<6`，当前版本不受影响，可忽略。这是 Gradio 自身的弃用提示，不影响功能。
+
+## `git clone` 输出 "redirecting to ... .git"
+
+GitCode 会把仓库地址重定向到带 `.git` 的形式，属正常现象，不影响克隆结果，可忽略。
 
 ## 如何确认 Web 加载的是最新代码
 

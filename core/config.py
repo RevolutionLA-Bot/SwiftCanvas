@@ -3,7 +3,9 @@
 
 设计目标：换台机器、换个盘符都能直接跑，不含任何硬编码绝对路径。
 """
+import functools
 import os
+import subprocess
 from pathlib import Path
 
 # 工程根目录（core/config.py 的上一级）
@@ -60,8 +62,60 @@ DEFAULT_CFG = 1.0
 LOWVRAM_DEFAULT = True
 
 # 纯 CPU 模式：无 NVIDIA 显卡时强制所有计算走 CPU（慢，但能出图）。
-# 由环境变量 SWIFTCANVAS_CPU=1 或 --cpu 开启；与低显存模式互斥（CPU 模式不需要显存优化）。
-CPU_ONLY = os.environ.get("SWIFTCANVAS_CPU", "").strip().lower() in ("1", "true", "yes", "on")
+# 三种开启方式等价：环境变量 SWIFTCANVAS_CPU=1、app.py --cpu、启动_CPU.bat。
+# 另外会自动探测：检测不到可用的 nvidia-smi 时默认走 CPU，避免新手在纯 CPU 机器上
+# 忘记加 --cpu 而卡住。显式 --no-cpu / --gpu 可覆盖自动探测（见 install.py）。
+CPU_FORCED = os.environ.get("SWIFTCANVAS_CPU", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+@functools.lru_cache(maxsize=1)
+def has_nvidia_gpu():
+    """检测系统是否有可用的 NVIDIA 显卡（只调用 nvidia-smi，不加载任何模型）。"""
+    try:
+        kwargs = {"capture_output": True, "text": True, "timeout": 10}
+        if os.name == "nt":
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        r = subprocess.run(
+            ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], **kwargs)
+        return r.returncode == 0 and bool(r.stdout.strip())
+    except Exception:
+        return False
+
+
+CPU_ONLY = CPU_FORCED or not has_nvidia_gpu()
+
+
+def available_memory_gb():
+    """返回当前**可用**物理内存（GB）；探测失败返回 None。仅用于提示，不阻塞启动。"""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class MEMORYSTATUSEX(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            stat = MEMORYSTATUSEX()
+            stat.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat))
+            return stat.ullAvailPhys / (1024 ** 3)
+        if Path("/proc/meminfo").is_file():
+            info = Path("/proc/meminfo").read_text(encoding="utf-8")
+            for line in info.splitlines():
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) / (1024 ** 2)
+        return None
+    except Exception:
+        return None
 
 
 def model_paths():
@@ -82,7 +136,8 @@ def missing_models():
 class Config:
     """把常用配置打包成对象，方便传给 core 各函数。"""
 
-    def __init__(self):
+    def __init__(self, cpu_only=None, lowvram=None):
+        """cpu_only / lowvram 可显式覆盖（自检与 CLI 用），默认自动检测显卡。"""
         self.root = ROOT
         self.comfy_dir = COMFY_DIR
         self.models_dir = MODELS_DIR
@@ -90,9 +145,14 @@ class Config:
         self.comfy_port = COMFY_PORT
         self.gradio_port = GRADIO_PORT
         self.comfy_url = COMFY_URL
-        self.cpu_only = CPU_ONLY
-        self.lowvram = LOWVRAM_DEFAULT and not CPU_ONLY
+        self.auto_cpu = CPU_ONLY and not CPU_FORCED
+        self.cpu_only = CPU_ONLY if cpu_only is None else bool(cpu_only)
+        if lowvram is None:
+            self.lowvram = LOWVRAM_DEFAULT and not self.cpu_only
+        else:
+            self.lowvram = bool(lowvram) and not self.cpu_only
 
     def __repr__(self):
         return (f"Config(comfy_dir={self.comfy_dir}, output_dir={self.output_dir}, "
-                f"comfy_port={self.comfy_port}, gradio_port={self.gradio_port})")
+                f"comfy_port={self.comfy_port}, gradio_port={self.gradio_port}, "
+                f"cpu_only={self.cpu_only}, lowvram={self.lowvram})")
