@@ -8,6 +8,8 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#)
 
+<p align="center"><sub>同步维护于 <a href="https://gitcode.com/LLLAAAAA/SwiftCanvas">GitCode</a> 与 <a href="https://github.com/RevolutionLA-Bot/SwiftCanvas">GitHub</a>，两边内容保持一致</sub></p>
+
 </div>
 
 ---
